@@ -1,1 +1,1 @@
-from rps_game.envs.grid_world import RPSEnv
+from rps_game.envs.game_env import RPSEnv
