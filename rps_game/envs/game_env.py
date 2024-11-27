@@ -13,13 +13,20 @@ winning piece annihilates the loosing piece. Each round one player moves one
 piece.
 """
 
+# class Directions(Enum):
+#     # access via e.g. Directions.stay.value
+#     STAY = 0
+#     RIGHT = 1
+#     UP = 2
+#     LEFT = 3
+#     DOWN = 4
+
 class Directions(Enum):
     # access via e.g. Directions.stay.value
-    STAY = 0
-    RIGHT = 1
-    UP = 2
-    LEFT = 3
-    DOWN = 4
+    RIGHT = 0
+    UP = 1
+    LEFT = 2
+    DOWN = 3
 
 
 class Pieces(Enum):
@@ -41,7 +48,7 @@ class RPSEnv(gym.Env):
         self.size = size  # The size of the square grid
         self.window_size = 512  # The size of the PyGame window
         self.n_pieces = n_pieces
-        self.n_directions = 5
+        self.n_directions = 4
 
         """
         Observation space:
@@ -56,6 +63,7 @@ class RPSEnv(gym.Env):
         )
 
         self.state = None
+        self._explored = None
 
         """
         Action space:
@@ -65,7 +73,7 @@ class RPSEnv(gym.Env):
         """
         self.action_space = spaces.Discrete(self.n_directions * size**2)
         self._dir_to_displace_vec = {
-            Directions.STAY.value: np.array([0, 0]),
+            # Directions.STAY.value: np.array([0, 0]), # NEW: disallow staying
             Directions.RIGHT.value: np.array([0, 1]), # + one column
             Directions.UP.value: np.array([1, 0]), # + one row
             Directions.LEFT.value: np.array([0, -1]),
@@ -132,6 +140,8 @@ class RPSEnv(gym.Env):
         else:
             raise NotImplementedError()
         self.t = 0
+        self._explored = np.zeros_like(self.state[0], dtype=bool)
+        self._explored[self.state[0] != 0] = True
         observation = self._get_obs()
         info = self._get_info()
         self.render()
@@ -172,6 +182,8 @@ class RPSEnv(gym.Env):
                 if self.move_valid(move):
                     action = self._move_to_action((x, y, dir))
                     mask[action] = True
+        if not np.any(mask): # no possible moves
+            raise EnvironmentError("No move possible.")
         return mask
     
     def _is_game_over(self):
@@ -206,61 +218,40 @@ class RPSEnv(gym.Env):
             self.state[0, new_x, new_y] = piece_type
         else: # opponent won
             self.state[0, x, y] = 0
+        return new_x, new_y
         
     def step(self, action):
         """
         Action must be element of action_space.
         """
         before_info = self._get_info().copy()
-        before_state = self._get_obs().copy()
         mask = self.compute_action_mask()
         move = self._action_to_move(action) # (x, y, direction)
         if not mask[action]:
             raise ValueError(f"Invalid action {action} = {move}")
-        self._perform_move(move)        
+        new_x, new_y = self._perform_move(move)        
         terminated = self._is_game_over()
 
         # Computing reward, TODO: Very ugly!!!!
         reward = 0
         if terminated:
-            reward = 10 if self._count_pieces_by(0) > 0 else -10
+            win_reward = 100
+            reward = win_reward if self._count_pieces_by(0) > 0 else -win_reward
         else:
             before_pieces = before_info["n_agent_pieces"]
             after_pieces = self._count_pieces_by(0)
-            reward += 5 * (after_pieces - before_pieces)
+            reward += 20 * (after_pieces - before_pieces) # death
             before_opponent_pieces = before_info["n_opponent_pieces"]
             after_opponent_pieces = self._count_pieces_by(1)
-            reward += 5 * (before_opponent_pieces - after_opponent_pieces)
-            # Reduce or extent distance rewards (???)
-            def enemy_eucl_dist(state, p0p, p1p):
-                p0p_locs = np.argwhere(state[0] == p0p)
-                p1p_locs = np.argwhere(state[1] == p1p)
-                assert len(p0p_locs) < 2 and len(p1p_locs) < 2 # currently no more than one piece type per player
-                if len(p0p_locs) == 0 or len(p1p_locs) == 0:
-                    return 0
-                p0p_loc = p0p_locs[0]
-                p1p_loc = p1p_locs[0]
-                return np.linalg.norm(p0p_loc-p1p_loc)
-            def mean_opponent_dists(state):
-                # returns tuple: mean hunting distance (minimize in reward), mean fleeing distance (maximize in reward)
-                hunt_dists = []
-                flee_dists = []
-                for p_id in range(1, 4):
-                    # IDs of pieces that p_id hunts / flees from
-                    hunt_id, flee_id = (((p_id-1) - 1) % 3) + 1, (((p_id-1) + 1) % 3) + 1
-                    hunt_dist = enemy_eucl_dist(state, p_id, hunt_id)
-                    flee_dist = enemy_eucl_dist(state, p_id, flee_id)
-                    if hunt_dist > 0:
-                        hunt_dists.append(hunt_dist)
-                    if flee_dist > 0:
-                        flee_dists.append(flee_dist)
-                mean_hunt_dist = np.mean(hunt_dists) if len(hunt_dists) > 0 else 0
-                mean_flee_dist = np.mean(flee_dists) if len(flee_dists) > 0 else 0
-                return mean_hunt_dist, mean_flee_dist
-            # before_hunting_dist, before_fleeing_dist = mean_opponent_dists(before_state)
-            # after_hunting_dist, after_fleeing_dist = mean_opponent_dists(self.state)
-            # reward += 1 * (before_hunting_dist - after_hunting_dist)
-            # reward += 1 * (after_fleeing_dist - before_fleeing_dist)
+            reward += 20 * (before_opponent_pieces - after_opponent_pieces) # kill
+            # time penalty
+            reward -= 0.1
+
+            # if not self._explored[new_x, new_y]:
+            #     reward += 0.5
+            #     self._explored[new_x, new_y] = True
+            # if before_opponent_pieces == after_opponent_pieces:
+            #     reward -= 0.1
         self.DEBUG_reward += reward
 
         observation = self._get_obs()

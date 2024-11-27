@@ -1,5 +1,6 @@
 import gymnasium as gym
 from sb3_contrib.common.wrappers import ActionMasker
+from stable_baselines3.common.vec_env import VecNormalize
 from sb3_contrib import MaskablePPO
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.monitor import Monitor
@@ -15,11 +16,15 @@ def train():
     def make_env():
         env = RPSEnv(size=SIZE, n_pieces=N_PIECES)
         env = ActionMasker(env, lambda env: env.compute_action_mask())
-        env = gym.wrappers.TimeLimit(env, max_episode_steps=200)
+        env = gym.wrappers.TimeLimit(env, max_episode_steps=100)
         env = gym.wrappers.RecordEpisodeStatistics(env)
         return env
     
-    vec_env = make_vec_env(make_env, n_envs=64)
+    vec_env = VecNormalize(
+        make_vec_env(make_env, n_envs=128),
+        norm_obs=True,
+        norm_reward=True
+    )
 
     # Create and train the model
     model = MaskablePPO(
@@ -27,9 +32,9 @@ def train():
         vec_env,
         verbose=1,
         ent_coef=0.01,
-        learning_rate=0.01
+        learning_rate=0.001
     )
-    model.learn(total_timesteps=1_000_000)
+    model.learn(total_timesteps=10_000_000)
 
     # Save the model
     model.save("maskable_ppo_rps")
@@ -61,5 +66,5 @@ def eval():
 
 
 if __name__ == "__main__":
-    train()
-    # eval()
+    # train()
+    eval()
