@@ -55,16 +55,13 @@ def eval():
     # Watch the agent in action
     env = RPSEnv(render_mode="human", size=SIZE, n_pieces=N_PIECES)
     obs, _ = env.reset()
-    reward_sum = 0
     for _ in range(100):  # Run for 100 timesteps
         action_mask = env.compute_action_mask()
         action, _ = model.predict(obs, action_masks=action_mask)
         obs, reward, terminated, truncated, info = env.step(action)
-        reward_sum += reward
-        print(reward_sum)
         env.render()
 
 
 if __name__ == "__main__":
-    # train()
-    eval()
+    train()
+    # eval()
