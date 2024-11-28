@@ -1,13 +1,10 @@
 import numpy as np
 import time
 from rps_game import RPSEnv
-from stable_baselines3.common.env_checker import check_env
 
 
 if __name__ == "__main__":
     env = RPSEnv(render_mode="human")
-    check_env(env, warn=True)
-    exit()
     observation, info = env.reset(seed=42)
 
     for _ in range(100):

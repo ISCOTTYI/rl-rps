@@ -42,12 +42,14 @@ class RPSEnv(gym.Env):
         "render_fps": 4
     }
 
-    def __init__(self, render_mode=None, size=5, n_pieces=18):
+    def __init__(self, render_mode=None, size=4, n_pieces=6):
         # if render_mode != "console":
         #     raise NotImplementedError()
         self.size = size  # The size of the square grid
         self.window_size = 512  # The size of the PyGame window
+        assert n_pieces % 2 == n_pieces % 3 == 0
         self.n_pieces = n_pieces
+        self.n_pieces_per_player = int(n_pieces / 2)
         self.n_directions = 4
 
         """
@@ -69,9 +71,9 @@ class RPSEnv(gym.Env):
         Action space:
         -------------
         An action is one player moving one piece.
-        Action passed as (x, y, direction), where direction = 0, 1, 2, 3, 4
+        Action passed as (piece_type, direction), where direction = 0, 1, 2, 3
         """
-        self.action_space = spaces.Discrete(self.n_directions * size**2)
+        self.action_space = spaces.Discrete(self.n_pieces_per_player * self.n_directions)
         self._dir_to_displace_vec = {
             # Directions.STAY.value: np.array([0, 0]), # NEW: disallow staying
             Directions.RIGHT.value: np.array([0, 1]), # + one column
@@ -100,11 +102,14 @@ class RPSEnv(gym.Env):
     
     def _move_to_action(self, move):
         # Converts move (e.g. (x=10, y=3, direc=UP)) to action in action_space
-        return np.ravel_multi_index(move, (self.size, self.size, self.n_directions))
+        move = (move[0] - 1, move[1]) # correct for empty field being 0
+        return np.ravel_multi_index(move, (self.n_pieces_per_player, self.n_directions))
     
     def _action_to_move(self, action):
-        # Converts action in action_space (e.g. 34) to move (x, y, direc)
-        return np.unravel_index(action, (self.size, self.size, self.n_directions))
+        # Converts action in action_space (e.g. 34) to move (piece_type, direc)
+        move = np.unravel_index(action, (self.n_pieces_per_player, self.n_directions))
+        move = (move[0] + 1, move[1]) # correct for empty field being 0
+        return move
 
     def _get_obs(self):
         return self.state
@@ -155,10 +160,12 @@ class RPSEnv(gym.Env):
         two pieces of the same type cannot be on the same position (irrespective
         of team), don't move outside grid, only move pieces owned by player
         """
-        # move is (x, y, dir), player 0 is moving
-        x, y, dir = move
-        piece_type = self.state[0, x, y]
-        pos = np.array([x, y])
+        # move is (piece_type, dir), player 0 is moving
+        piece_type, dir = move
+        piece_dead = piece_type not in self.state[0]
+        if piece_dead:
+            return False
+        pos = np.argwhere(self.state[0] == piece_type)[0]
         displace_vec = self._dir_to_displace_vec[dir]
         new_pos = pos + displace_vec
         new_x, new_y = new_pos
@@ -172,16 +179,10 @@ class RPSEnv(gym.Env):
         return True
     
     def compute_action_mask(self):
-        mask = np.zeros(self.n_directions * self.size**2, dtype=bool)
-        # Construct list of indices of pieces of player 0
-        piece_indices = np.argwhere(self.state[0] != 0)
-        for x, y in piece_indices:
-            piece_type = self.state[0, x, y]
-            for dir in range(self.n_directions):
-                move = (x, y, dir)
-                if self.move_valid(move):
-                    action = self._move_to_action((x, y, dir))
-                    mask[action] = True
+        mask = np.zeros(self.action_space.n, dtype=bool)
+        for action in np.arange(self.action_space.n):
+            move = self._action_to_move(action)
+            mask[action] = self.move_valid(move)
         if not np.any(mask): # no possible moves
             raise EnvironmentError("No move possible.")
         return mask
@@ -201,8 +202,8 @@ class RPSEnv(gym.Env):
         return np.sign(p * o * ((p - o + 4) % 3 - 1))
     
     def _perform_move(self, move):
-        x, y, dir = move
-        piece_type = self.state[0, x, y]
+        piece_type, dir = move
+        x, y = np.argwhere(self.state[0] == piece_type)[0]
         displace_vec = self._dir_to_displace_vec[dir]
         new_x, new_y = x + displace_vec[0], y + displace_vec[1]
         # print(f"Moving a {piece_type} from {(x, y)} to {(new_x, new_y)} as per direction {dir} and displacement vec {displace_vec}")
@@ -235,17 +236,17 @@ class RPSEnv(gym.Env):
         # Computing reward, TODO: Very ugly!!!!
         reward = 0
         if terminated:
-            win_reward = 100
+            win_reward = 200
             reward = win_reward if self._count_pieces_by(0) > 0 else -win_reward
         else:
             before_pieces = before_info["n_agent_pieces"]
             after_pieces = self._count_pieces_by(0)
-            reward += 20 * (after_pieces - before_pieces) # death
+            reward += 30 * (after_pieces - before_pieces) # death
             before_opponent_pieces = before_info["n_opponent_pieces"]
             after_opponent_pieces = self._count_pieces_by(1)
-            reward += 20 * (before_opponent_pieces - after_opponent_pieces) # kill
+            reward += 30 * (before_opponent_pieces - after_opponent_pieces) # kill
             # time penalty
-            reward -= 0.1
+            reward -= 0.5
 
             # if not self._explored[new_x, new_y]:
             #     reward += 0.5

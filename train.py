@@ -21,7 +21,7 @@ def train():
         return env
     
     vec_env = VecNormalize(
-        make_vec_env(make_env, n_envs=128),
+        make_vec_env(make_env, n_envs=64),
         norm_obs=True,
         norm_reward=True
     )
@@ -31,7 +31,7 @@ def train():
         "MlpPolicy",
         vec_env,
         verbose=1,
-        ent_coef=0.01,
+        ent_coef=0.001,
         learning_rate=0.001
     )
     model.learn(total_timesteps=10_000_000)
