@@ -220,7 +220,7 @@ class RPSEnv(gym.Env):
         print(self.state)
     
     def _load_render_assets(self):
-        asset_base = "rps_game/envs/assets"
+        asset_base = "rps_game/assets"
         cell_size = self.window_size // self.size
         self.images = {
             1: pygame.image.load(os.path.join(asset_base, "rock.png")),

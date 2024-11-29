@@ -1,0 +1,5 @@
+numpy
+stable_baselines3==2.4.0
+gymnasium==1.0.0
+pygame==2.6.1
+sb3_contrib==2.4.0
