@@ -7,16 +7,17 @@ from stable_baselines3.common.env_util import make_vec_env
 from rps_game.env import RPSEnv
 
 
-SIZE = 5
+SIZE = 4
+N_HOLES=2
 MAX_EPISODE_LENGTH = 100
 LEARNING_RATE = 0.0003
-TOTAL_TIMESTEPS = int(3e6)
+TOTAL_TIMESTEPS = int(5e6)
 MODEL_NAME = "maskable_ppo_rps"
 
 
 def make_venv(n_envs=64):
     def construct_env():
-        env = RPSEnv(size=SIZE)
+        env = RPSEnv(size=SIZE, n_holes=N_HOLES)
         env = ActionMasker(env, lambda env: env.compute_action_mask())
         env = gym.wrappers.TimeLimit(env, max_episode_steps=MAX_EPISODE_LENGTH)
         env = gym.wrappers.RecordEpisodeStatistics(env)
@@ -31,9 +32,10 @@ def train():
         vec_env,
         verbose=1,
         ent_coef=0.001,
-        learning_rate=LEARNING_RATE
+        # gamma=0.999,
+        learning_rate=LEARNING_RATE,
     )
-    model.learn(total_timesteps=TOTAL_TIMESTEPS)
+    model.learn(total_timesteps=TOTAL_TIMESTEPS, progress_bar=True)
     return model
 
 

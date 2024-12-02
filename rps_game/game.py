@@ -114,17 +114,19 @@ class Game():
     Game class
     """    
     def __init__(self,
-                 size: int,
+                 size: int = 5,
                  *,
                  n_players: int = 2,
                  n_holes: int = 0,
                  rng: np.random.Generator = None):
+        assert size > 1
         self.size = size
         assert n_players > 1
         if n_players != 2:
             raise NotImplementedError()
         self.n_players = n_players
         self.n_holes = n_holes
+        self._static_hole_config: NDArray = None
         if not rng:
             rng = np.random.default_rng()
         self.rng = rng
@@ -156,19 +158,31 @@ class Game():
         for hole in self.holes:
             board[tuple(hole.pos)] = Obstacle.HOLE.value
         return board
+    
+    def set_static_hole_config(self, positions: NDArray) -> None:
+        # Holes that persist a reset
+        assert len(positions) == self.n_holes
+        self._static_hole_config = positions
+        self.holes = [Hole(positions[i]) for i in range(self.n_holes)]
+        self.initialize_game_random()
 
     def initialize_game_random(self) -> None:
-        all_pos = [[x, y] for x in range(self.size) for y in range(self.size)]
-        sampled_pos = self.rng.choice(all_pos,
+        self.players = []
+        if self._static_hole_config is None:
+            self.holes = []
+        self._board_cache = None
+        empty_cells = np.argwhere(self.board == 0)
+        sampled_pos = self.rng.choice(empty_cells,
                                       size=self.n_players+self.n_holes,
                                       replace=False)
         sampled_types = self.rng.choice(Piece, size=self.n_players)
         self.players = [Player(sampled_pos[i], sampled_types[i])
                         for i in range(self.n_players)]
         for i, player in enumerate(self.players): player.id = i
-        self.holes = [Hole(sampled_pos[i+self.n_players])
+        if self._static_hole_config is None:
+            self.holes = [Hole(sampled_pos[i+self.n_players])
                           for i in range(self.n_holes)]
-        self._board_cache = self._generate_board()
+        self._board_cache = None
     
     reset = initialize_game_random # alias
     
@@ -232,7 +246,6 @@ class Game():
         player.act(action)
         if action.is_move():
             met_entity_encoded: np.int8 = self.board[tuple(player.pos)]
-            print(f"met_entity_encoded = {met_entity_encoded}")
             # Fell in hole
             if met_entity_encoded == Obstacle.HOLE.value:
                 del self.players[self.next_player]
