@@ -4,6 +4,7 @@ import pygame
 import numpy as np
 
 from rps_game.game import Game, Player, Action, Obstacle, Piece
+from rps_game.opponent import BaseOpponent
 
 
 class RPSEnv(gym.Env):
@@ -12,8 +13,10 @@ class RPSEnv(gym.Env):
         "render_fps": 4
     }
 
-    def __init__(self, render_mode=None, **game_kwargs):
+    def __init__(self, render_mode=None, *,
+                 opponentCls=BaseOpponent, **game_kwargs):
         self.game = Game(**game_kwargs)
+        self.opponent = opponentCls()
         self.window_size = 512 # The size of the PyGame window
 
         if self.game.n_holes == 2:
@@ -53,8 +56,6 @@ class RPSEnv(gym.Env):
         
         self.t = 0
 
-        self.DEBUG_reward = 0
-
     def _get_obs(self):
         return self.game.board.copy()
 
@@ -81,27 +82,30 @@ class RPSEnv(gym.Env):
         if not np.any(mask): # no possible moves
             raise EnvironmentError("No move possible.")
         return mask
-        
+    
     def step(self, action):
         """
         Action must be element of action_space.
         """
         action: Action = Action(action)
-        reward = 0
+        
         # Act
         self.game.act(action)
-        self.game.act(None) # Player 1 motion
+        self.render()
+        # Player 1 response
+        self.opponent.respond(self.game, self.game.rng)
+        self.render()
+
         terminated = self.game.is_game_over()
         # Compute reward
+        reward = 0
         if terminated:
             winner = self.game.get_winner_id()
             reward += 1 - winner * 2 # +1 for win of player 0, -1 for loss
         else:
             reward -= 0.01 # time penalty
-        self.DEBUG_reward += reward
         observation = self._get_obs()
         info = self._get_info()
-        self.render()
         self.t += 1
         return observation, reward, terminated, False, info
 
@@ -131,7 +135,7 @@ class RPSEnv(gym.Env):
             pygame.init()
             pygame.display.init()
             # Increase window width for scoreboard
-            self.window = pygame.display.set_mode((self.window_size, self.window_size))
+            self.window = pygame.display.set_mode((self.window_size + 100, self.window_size))
         if self.clock is None:
             self.clock = pygame.time.Clock()
         colors = [(31, 119, 180), (214, 39, 40)]  # tab:blue and tab:red
@@ -159,6 +163,15 @@ class RPSEnv(gym.Env):
             image = self.images[Obstacle.HOLE.value]
             image_rect = image.get_rect(center=center)
             self.window.blit(image, image_rect)
+        # Legend
+        legend_x = self.window_size + 5
+        font = pygame.font.SysFont(None, 24)
+        legend_title = font.render("Legend:", True, (50, 50, 50))
+        self.window.blit(legend_title, (legend_x, 20))
+        for player in range(2):
+            player_color = colors[player]
+            player_text = font.render(f"Player {player}", True, player_color)
+            self.window.blit(player_text, (legend_x, 50 + player * 20))
         # Update display and manage frame rate
         pygame.display.update()
         self.clock.tick(self.metadata["render_fps"])

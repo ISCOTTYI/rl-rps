@@ -5,6 +5,7 @@ from sb3_contrib import MaskablePPO
 from stable_baselines3.common.env_util import make_vec_env
 
 from rps_game.env import RPSEnv
+from rps_game.opponent import PassiveOpponent
 
 
 SIZE = 4
@@ -17,7 +18,7 @@ MODEL_NAME = "maskable_ppo_rps"
 
 def make_venv(n_envs=64):
     def construct_env():
-        env = RPSEnv(size=SIZE, n_holes=N_HOLES)
+        env = RPSEnv(size=SIZE, n_holes=N_HOLES, opponentCls=PassiveOpponent)
         env = ActionMasker(env, lambda env: env.compute_action_mask())
         env = gym.wrappers.TimeLimit(env, max_episode_steps=MAX_EPISODE_LENGTH)
         env = gym.wrappers.RecordEpisodeStatistics(env)

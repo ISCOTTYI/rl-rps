@@ -179,6 +179,7 @@ class Game():
         self.players = [Player(sampled_pos[i], sampled_types[i])
                         for i in range(self.n_players)]
         for i, player in enumerate(self.players): player.id = i
+        self.next_player = self.players[0].id
         if self._static_hole_config is None:
             self.holes = [Hole(sampled_pos[i+self.n_players])
                           for i in range(self.n_holes)]
@@ -242,6 +243,8 @@ class Game():
             return
         if not self.is_action_valid(action):
             raise ValueError(f"Action {action} not allowed")
+        if self.is_game_over():
+            raise Warning("Recorded action in terminated game")
         player: Player = self.players[self.next_player]
         player.act(action)
         if action.is_move():
