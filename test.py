@@ -1,6 +1,6 @@
 import numpy as np
 import time
-from rps_game import RPSEnv
+from rps_game.env import RPSEnv
 
 
 if __name__ == "__main__":

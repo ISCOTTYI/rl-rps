@@ -2,9 +2,13 @@ import os
 import gymnasium as gym
 import pygame
 import numpy as np
+from numpy.typing import NDArray
 
 from rps_game.game import Game, Player, Action, Obstacle, Piece
 from rps_game.opponent import BaseOpponent
+
+
+STATIC_HOLE_CONFIG = np.array([(1, 1), (2, 3)])
 
 
 class RPSEnv(gym.Env):
@@ -14,13 +18,14 @@ class RPSEnv(gym.Env):
     }
 
     def __init__(self, render_mode=None, *,
-                 opponentCls=BaseOpponent, **game_kwargs):
+                 opponentCls=BaseOpponent,
+                 static_hole_config=True,
+                 **game_kwargs):
         self.game = Game(**game_kwargs)
         self.opponent = opponentCls()
-        self.window_size = 512 # The size of the PyGame window
 
-        if self.game.n_holes == 2:
-            static_hole_config = np.array([(1, 1), (2, 3)])
+        if self.game.n_holes == 2 and static_hole_config:
+            static_hole_config = STATIC_HOLE_CONFIG
             self.game.set_static_hole_config(static_hole_config)
 
         """
@@ -43,17 +48,19 @@ class RPSEnv(gym.Env):
         """
         self.action_space = gym.spaces.Discrete(5)
 
+        """
+        Rendering
+        """
+        self.window_size = 512 # The size of the PyGame window
+        self.window = None
+        self.clock = None
+
         assert render_mode is None or render_mode in self.metadata["render_modes"]
         self.render_mode = render_mode
         if render_mode == "human":
             self._load_render_assets()
-
-        """
-        Pygame assets for human-mode rendering
-        """
-        self.window = None
-        self.clock = None
         
+        # Timer
         self.t = 0
 
     def _get_obs(self):
@@ -67,8 +74,6 @@ class RPSEnv(gym.Env):
         super().reset(seed=seed)
         self.game.rng = self.np_random
         self.game.reset()
-        # print(f"reset at {self.t} :: reward = {self.DEBUG_reward}")
-        self.DEBUG_reward = 0
         self.t = 0
         observation = self._get_obs()
         info = self._get_info()

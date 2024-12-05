@@ -114,7 +114,7 @@ class Game():
     Game class
     """    
     def __init__(self,
-                 size: int = 5,
+                 size: int = 4,
                  *,
                  n_players: int = 2,
                  n_holes: int = 0,

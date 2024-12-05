@@ -52,5 +52,5 @@ if __name__ == "__main__":
     # Load the trained model
     model_dir = "./models/"
     model = MaskablePPO.load(os.path.join(model_dir, "maskable_ppo_rps"))
-    eval(model, PassiveOpponent)
-    # self_play(model)
+    # eval(model, RandomOpponent)
+    self_play(model)
