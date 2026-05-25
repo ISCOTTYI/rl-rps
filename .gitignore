@@ -1,6 +1,10 @@
 OLD*
 _upload
 testing.ipynb
+.DS_Store
+student_projects
+evaluate.py
+match.py
 # Created by https://www.toptal.com/developers/gitignore/api/python
 # Edit at https://www.toptal.com/developers/gitignore?templates=python
 

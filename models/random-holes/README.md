@@ -1,0 +1,1 @@
+No goal and random hole positions but only reward 0.5

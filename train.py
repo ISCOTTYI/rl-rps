@@ -18,7 +18,8 @@ MODEL_NAME = "maskable_ppo_rps"
 
 def make_venv(n_envs=64):
     def construct_env():
-        env = RPSEnv(size=SIZE, n_holes=N_HOLES, opponentCls=PassiveOpponent)
+        op = PassiveOpponent()
+        env = RPSEnv(size=SIZE, n_holes=N_HOLES, opponent=op)
         env = ActionMasker(env, lambda env: env.compute_action_mask())
         env = gym.wrappers.TimeLimit(env, max_episode_steps=MAX_EPISODE_LENGTH)
         env = gym.wrappers.RecordEpisodeStatistics(env)

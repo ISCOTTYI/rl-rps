@@ -18,11 +18,11 @@ class RPSEnv(gym.Env):
     }
 
     def __init__(self, render_mode=None, *,
-                 opponentCls=BaseOpponent,
+                 opponent: BaseOpponent=None,
                  static_hole_config=True,
                  **game_kwargs):
         self.game = Game(**game_kwargs)
-        self.opponent = opponentCls()
+        self.opponent = opponent if opponent is not None else BaseOpponent()
 
         if self.game.n_holes == 2 and static_hole_config:
             static_hole_config = STATIC_HOLE_CONFIG
@@ -88,17 +88,27 @@ class RPSEnv(gym.Env):
             raise EnvironmentError("No move possible.")
         return mask
     
-    def step(self, action):
+    def step(self, action: int):
         """
         Action must be element of action_space.
         """
         action: Action = Action(action)
         
         # Act
-        self.game.act(action)
+        try:
+            goal_hit = self.game.act(action)
+        except Exception:
+            print("Invalid move from Player 0")
+            self.game.act(None)
+            goal_hit = False
         self.render()
-        # Player 1 response
-        self.opponent.respond(self.game, self.game.rng)
+        # Other player response (is player 1 if not BaseOpponent)\
+        try:
+            opp_goal_hit = self.opponent.respond(self, self.game.rng)
+        except Exception:
+            print("Invalid move from Player 1")
+            self.game.act(None)
+            opp_goal_hit = False
         self.render()
 
         terminated = self.game.is_game_over()
@@ -106,9 +116,18 @@ class RPSEnv(gym.Env):
         reward = 0
         if terminated:
             winner = self.game.get_winner_id()
-            reward += 1 - winner * 2 # +1 for win of player 0, -1 for loss
+            if goal_hit:
+                reward += 0.2
+            else:
+                reward += 1 - winner * 2 # +1 for win of player 0, -1 for loss
+            # POINTS FIXME: Really messy
+            if goal_hit or opp_goal_hit:
+                self.game.points[winner] += 2
+            else:
+                self.game.points[winner] += 10
         else:
-            reward -= 0.01 # time penalty
+            reward -= 0.05 # time penalty
+
         observation = self._get_obs()
         info = self._get_info()
         self.t += 1
@@ -130,7 +149,8 @@ class RPSEnv(gym.Env):
             Piece.ROCK.value: pygame.image.load(os.path.join(asset_base, "rock.png")),
             Piece.PAPER.value: pygame.image.load(os.path.join(asset_base, "paper.png")),
             Piece.SCISSORS.value: pygame.image.load(os.path.join(asset_base, "scissors.png")),
-            Obstacle.HOLE.value: pygame.image.load(os.path.join(asset_base, "hole.png")) 
+            Obstacle.HOLE.value: pygame.image.load(os.path.join(asset_base, "hole.png")),
+            Obstacle.GOAL.value: pygame.image.load(os.path.join(asset_base, "goal.png"))
         }
         for key, image in self.images.items():
             self.images[key] = pygame.transform.scale(image, (cell_size // 2, cell_size // 2))
@@ -140,7 +160,7 @@ class RPSEnv(gym.Env):
             pygame.init()
             pygame.display.init()
             # Increase window width for scoreboard
-            self.window = pygame.display.set_mode((self.window_size + 100, self.window_size))
+            self.window = pygame.display.set_mode((self.window_size + 200, self.window_size))
         if self.clock is None:
             self.clock = pygame.time.Clock()
         colors = [(31, 119, 180), (214, 39, 40)]  # tab:blue and tab:red
@@ -157,7 +177,8 @@ class RPSEnv(gym.Env):
         for i, player in enumerate(self.game.players):
             x, y = player.pos
             center = (y * cell_size + cell_size // 2, x * cell_size + cell_size // 2)
-            pygame.draw.circle(self.window, colors[i], center, cell_size // 3)
+            # FIXME: komisch mit IDs
+            pygame.draw.circle(self.window, colors[player.id], center, cell_size // 3)
             image = self.images[player.piece.value]
             image_rect = image.get_rect(center=center)
             self.window.blit(image, image_rect)
@@ -168,6 +189,12 @@ class RPSEnv(gym.Env):
             image = self.images[Obstacle.HOLE.value]
             image_rect = image.get_rect(center=center)
             self.window.blit(image, image_rect)
+        if self.game.spawn_goal_field:
+            x, y = self.game.goal.pos
+            center = (y * cell_size + cell_size // 2, x * cell_size + cell_size // 2)
+            image = self.images[Obstacle.GOAL.value]
+            image_rect = image.get_rect(center=center)
+            self.window.blit(image, image_rect)
         # Legend
         legend_x = self.window_size + 5
         font = pygame.font.SysFont(None, 24)
@@ -175,7 +202,7 @@ class RPSEnv(gym.Env):
         self.window.blit(legend_title, (legend_x, 20))
         for player in range(2):
             player_color = colors[player]
-            player_text = font.render(f"Player {player}", True, player_color)
+            player_text = font.render(f"{self.game.team_names[player]} : {self.game.points[player]}", True, player_color)
             self.window.blit(player_text, (legend_x, 50 + player * 20))
         # Update display and manage frame rate
         pygame.display.update()

@@ -37,7 +37,9 @@ class Piece(Enum):
 
 
 class Obstacle(Enum):
+    BARRIER = -1
     HOLE = -2
+    GOAL = -100
 
 
 class Action(Enum):
@@ -66,7 +68,7 @@ class Action(Enum):
 
 @dataclass
 class Player():
-    pos: NDArray[np.int8]
+    pos: NDArray[np.int16]
     piece: Piece
     id: int = field(init=False)
 
@@ -105,6 +107,11 @@ class Hole():
 
 
 @dataclass
+class Goal():
+    pos: NDArray[np.int8]
+
+
+@dataclass
 class Barrier():
     pass
 
@@ -118,6 +125,7 @@ class Game():
                  *,
                  n_players: int = 2,
                  n_holes: int = 0,
+                 spawn_goal_field: bool = True,
                  rng: np.random.Generator = None):
         assert size > 1
         self.size = size
@@ -127,6 +135,11 @@ class Game():
         self.n_players = n_players
         self.n_holes = n_holes
         self._static_hole_config: NDArray = None
+        self.spawn_goal_field = spawn_goal_field
+        self.points = [0 for _ in range(n_players)]
+        self.team_names = ["Player 0", "Player 1"]
+        if spawn_goal_field:
+            self.goal = Goal(np.array([size-1, 0], dtype=np.int8))
         if not rng:
             rng = np.random.default_rng()
         self.rng = rng
@@ -152,6 +165,8 @@ class Game():
     
     def _generate_board(self) -> NDArray[np.int8]:
         board = np.zeros((self.size, self.size), dtype=np.int8)
+        if self.spawn_goal_field:
+            board[tuple(self.goal.pos)] = Obstacle.GOAL.value
         for player in self.players:
             piece_encoding = player.piece.value + player.id * 3
             board[tuple(player.pos)] = piece_encoding
@@ -237,7 +252,10 @@ class Game():
         else:
             raise ValueError(f"Invalid action type {action}")
         
-    def act(self, action: Optional[Action]) -> None:
+    def act(self, action: Optional[Action]) -> bool:
+        """
+        Returns if goal was hit
+        """
         if action is None:
             self.next_player = (self.next_player + 1) % self.n_players
             return
@@ -247,8 +265,16 @@ class Game():
             raise Warning("Recorded action in terminated game")
         player: Player = self.players[self.next_player]
         player.act(action)
+
         if action.is_move():
             met_entity_encoded: np.int8 = self.board[tuple(player.pos)]
+            # Reached goal
+            if met_entity_encoded == Obstacle.GOAL.value:
+                # other player loses
+                del self.players[(self.next_player + 1) % self.n_players]
+                self.next_player = (self.next_player + 1) % self.n_players
+                self._board_cache = None
+                return True
             # Fell in hole
             if met_entity_encoded == Obstacle.HOLE.value:
                 del self.players[self.next_player]
@@ -264,6 +290,7 @@ class Game():
         
         self.next_player = (self.next_player + 1) % self.n_players
         self._board_cache = None
+        return False
     
     def __str__(self):
         out = ""
@@ -285,6 +312,8 @@ class Game():
                 return "S"
             elif enc == -2:
                 return "O"
+            elif enc == -100:
+                return "%"
         
         out += "-" * (self.size+2) + "\n"
         for i in range(self.size):
